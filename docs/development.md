@@ -302,13 +302,14 @@ The images are listed by name in the workflow; a new image has to be added there
 
 [Renovate](https://docs.renovatebot.com/) keeps the GitHub Actions, the npm packages of every workspace, the Node version in `.nvmrc` and the base images of the Dockerfiles current. It does not run in this repository: one runner in [stefgo/renovate-config](https://github.com/stefgo/renovate-config) serves every connected repository, and its preset holds the rules. `.github/renovate.json5` only connects this repository (`github>stefgo/renovate-config:react`) and holds what is particular to it.
 
-- **Monday** brings the updates as pull requests: every minor and patch update together in one, each major update in its own. An npm release is taken only once it is three days old.
+- **Monday** brings the updates as pull requests: the minor and patch updates of the running system in one, all other minor and patch updates in a second, each major update in its own. An npm release is taken only once it is three days old.
 - **The lock file is refreshed every Monday** as well, in a pull request of its own. It takes the newest version every range allows, and so fixes a vulnerability in a package that only comes in through another one — Renovate cannot fix those directly. It is the one update that does not wait three days.
 - **A security update** comes at once, outside the Monday window, as soon as GitHub reports a vulnerable version. That needs *Dependabot alerts* on; *Dependabot security updates* stay off, or the same fix would arrive twice.
 - **Every pull request aims at `dev`.** A bad update breaks the developer image there, and its smoke test says so, before it reaches a release.
 - **Renovate merges a pull request itself** (squashed) on its first daily run after every check of it is green. Because the merge comes from the app rather than `GITHUB_TOKEN`, it starts `build.yml` like any other push to `dev`. A red pull request stays open for a human.
 - **A new Node major is never merged on its own** — in `.nvmrc`, in the base images or in a workflow. Node moves deliberately, together with `engines`.
-- The commits are `ci(deps):` for a single action and `chore(deps):` for everything else. Neither releases anything, so an update reaches users with the next release that has something to say.
+- **An update of the running system counts for a release** — an npm `dependency` (not a `devDependency`), the base image of a shipped Dockerfile (not `*.dev`), the lock file refresh. It is committed as `fix(deps):`, with `bump: auto` a patch, and Renovate notes it in `.release/next.md` itself. Everything else is `ci(deps):` for a single action and `chore(deps):` for the rest; neither releases anything.
+- **Once a day `main` follows `dev`.** Before Renovate starts, the same runner moves `main` to `dev` by fast forward, but only while `main` has no commit of its own, every commit `dev` is ahead by is the bot's, and the newest one is green. What Renovate merges into `dev` is therefore checked there first and reaches `main` on the next run. A commit of your own on `dev` holds this, and every later update with it, security updates included, until `dev` is merged by hand. `git pull` before working on either branch. Nothing is released, but the push to `main` rebuilds the `:main` images. The summary of the run says why `main` was held.
 
 The *Dependency Dashboard* issue lists what is pending, waiting or held back; ticking an update there starts it on the next run. To run Renovate sooner: *Actions ▸ Renovate ▸ Run workflow* in `stefgo/renovate-config`.
 
@@ -332,7 +333,7 @@ git config core.hooksPath .githooks   # runs automatically via `npm install`
 - The `feat!:` spelling is rejected: the Angular preset semantic-release reads commits with has no `!` in its header pattern, so such a commit would be read as typeless and release nothing.
 - A body line that begins with a single word and a colon (`happened: …`) is parsed as the start of the footer. Rephrase it.
 - Release commits (`chore(release): x.y.z`) are exempt from commitlint: their body is the release notes.
-- Renovate's commits (`ci(deps):`, `chore(deps):`) never pass the local hook; the prefixes are set in its preset, and `ci.yml` lints them on the pull request.
+- Renovate's commits (`fix(deps):`, `ci(deps):`, `chore(deps):`) never pass the local hook; the prefixes are set in its preset, and `ci.yml` lints them on the pull request.
 - `[skip release]` anywhere in a message removes that commit from the version calculation.
 - `.githooks/pre-push` allows pushing `main` and `dev` only; topic branches stay local.
 - `core.hooksPath` makes git ignore `.git/hooks`. A hook of your own belongs in `.githooks`.
