@@ -18,3 +18,7 @@ text -- for Home Assistant, a monitoring system or a script. Every finding now h
 takes a status token that opens this route and nothing else: set `statusToken` in
 `config.yaml` or `KASM_STATUS_TOKEN` (`_FILE`), at least 32 characters. Without one
 nothing changes. See [Status](https://stefgo.github.io/keepalived-status-monitor/api/#status).
+
+### Dependency updates
+
+- Locked dependencies refreshed to the newest versions their ranges allow
