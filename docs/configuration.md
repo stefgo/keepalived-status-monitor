@@ -75,6 +75,7 @@ file is no longer read.
 | `keepalived.jsonSignal` | Read the JSON dump instead of the text dump: the number `keepalived --signum=JSON` prints on the host. Only for a keepalived built with `--enable-json`. Unset by default. |
 | `keepalived.dumpTimeoutMs` | How long to wait for keepalived to write a dump (default `3000`); the signal is sent once more before a reading fails. |
 | `listenPort` | Port of the local web server (default `3011`); `KASM_CLIENT_PORT` wins over it. |
+| `listenHost` | The one IP address (IPv4 or IPv6) the local web server listens on (default: unset, every interface). A host name is refused at startup. **Never a virtual IP** — only the MASTER holds it, and the web server would not start on any other node. In outbound mode the client's target address must name it. `KASM_CLIENT_HOST` wins over it. |
 | `enableStatusPage` / `enableRegisterPage` | Serve the status page and the registration page with `POST /api/register` (both default `true`). The registration page closes by itself once the agent is registered. |
 | `allowSelfSignedCertificates` | Accept a server certificate that does not validate (self-signed), for registration and the WebSocket connection. Default `false`. |
 | `allowedNetworks` | IPv4 addresses or CIDR networks the **server** may dial this agent from, checked on `/ws/register` and `/ws/agent`. Empty (default) allows every address. The local web UI is not restricted by it. An invalid entry stops the agent with a log line naming it. |
@@ -143,8 +144,9 @@ keepalived:
     notifyToken: <contents of /etc/keepalived/kasm-notify.token>
 ```
 
-The script calls `http://127.0.0.1:3011`; with another `listenPort`, change `URL` at the top of
-the script. It never fails, so an agent that is down does not fill keepalived's log. The
+The script calls `http://127.0.0.1:3011`; with another `listenPort`, or a `listenHost` that is
+neither every interface nor loopback, set `KASM_NOTIFY_URL` for it or change `URL` at the top of
+the script. In the second case the agent logs the URL to use when it starts. It never fails, so an agent that is down does not fill keepalived's log. The
 endpoint is not restricted by `allowedNetworks` — its caller is keepalived on the same host —
 but by the token; it triggers a reading and does nothing else.
 
@@ -159,6 +161,7 @@ but by the token; it triggers a reading and does nothing else.
 | `KASM_STATUS_TOKEN`, `KASM_STATUS_TOKEN_FILE` | at least 32 characters / a path | _unset_ | The status token for [`GET /api/v1/status`](api.md#status); wins over `statusToken` in `config.yaml`. `_FILE` names a file that holds it (a Docker secret). Setting both, or a value too short, ends the start. |
 | `NODE_ENV`    | `development`, `production`      | `development` | Picks the log format when `LOG_FORMAT` is unset (`production` → JSON).        |
 | `KASM_CLIENT_PORT` | `1`–`65535`                  | `3011`        | _(Client only)_ Port of the local web server; wins over `listenPort` in `config.yaml`. An unusable value ends the start. |
+| `KASM_CLIENT_HOST` | IPv4 or IPv6 address           | _unset_       | _(Client only)_ The one address the local web server listens on instead of every interface; wins over `listenHost` in `config.yaml`. An unusable value ends the start. |
 | `KASM_CLIENT_DATA_DIR` | path                     | `/app/client/data` | _(Client only)_ Where the agent keeps its own state: the identity it was issued at registration (`identity.json`), its last keepalived reading and unacknowledged activity events. Set it when the agent runs outside the shipped `compose.yaml`. **Losing this directory means registering the agent again.** |
 | `KASM_CLIENT_CONFIG` | path                       | `/app/client/config.yaml` | _(Client only)_ The agent's `config.yaml`. Lets several agents run from one checkout, as in `compose.dev.yaml`. |
 | `KASM_PROC_DIR` | path                              | `/proc`       | _(Client only)_ Where the agent looks for keepalived's process. Only for tests against a copied process tree. |

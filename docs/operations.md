@@ -70,7 +70,8 @@ curl -fsS http://localhost:3011/api/health   # agent: process only, on the agent
 The agent's route exists for the `HEALTHCHECK` alone: it is served only in the container
 image and answers only loopback. The agent runs with `network_mode: host`, so the host's
 loopback is its own and the `curl` above works there — from any other machine it gets a
-`404`.
+`404`. With `listenHost` set to another address, ask that address instead: the route also
+answers a connection from the bound address to itself.
 
 - **The agent's check covers neither its server connection nor keepalived.** An agent that
   cannot reach the server, or finds keepalived stopped, is still running and doing its job;
@@ -83,7 +84,7 @@ loopback is its own and the `curl` above works there — from any other machine 
   `/tmp/kasm-health.json` inside its container, and the check asks that. A `port` or
   `listenPort` moved in `config.yaml` is followed like one moved through `KASM_SERVER_PORT` or
   `KASM_CLIENT_PORT`, and so is the agent's `tls` block — the certificate is not verified, since
-  the check only ever asks `127.0.0.1`. The commands above assume the default ports.
+  the check only ever asks this host — `127.0.0.1`, or the address of `listenHost`. The commands above assume the default ports.
 - **Without that file the server's check fails; the agent's falls back.** The server's check
   has nothing else to ask and reports `unhealthy` — during start-up, which `start_period`
   covers, and when the repository's `compose.yaml` runs an image from before the file
@@ -109,6 +110,8 @@ docker logs -f kasm-client
 
 `KASM_SERVER_PORT` / `port` and `KASM_CLIENT_PORT` / `listenPort` move the listen ports. Move
 the server's compose port mapping with it; the agent runs on the host network and has none.
+`KASM_CLIENT_HOST` / `listenHost` binds the agent to one IP address of its node instead of every
+interface — never a virtual IP, which moves with a failover.
 On the other side:
 
 - a moved **server** port changes every agent's server URL — edit `serverUrl` in each agent's

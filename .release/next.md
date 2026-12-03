@@ -19,6 +19,17 @@ takes a status token that opens this route and nothing else: set `statusToken` i
 `config.yaml` or `KASM_STATUS_TOKEN` (`_FILE`), at least 32 characters. Without one
 nothing changes. See [Status](https://stefgo.github.io/keepalived-status-monitor/api/#status).
 
+### Bind the agent to one address
+
+An agent on a node with several interfaces can now listen on one of them only: set
+`listenHost` in its `config.yaml`, or `KASM_CLIENT_HOST`, to an IPv4 or IPv6 address. The
+variable wins over the file, as `KASM_CLIENT_PORT` does for the port. Without it the agent
+listens on every interface, as before. Use an address of the node itself, never a virtual IP:
+only the MASTER holds that one, and the agent's web server would not start on the other nodes.
+In outbound mode the client's target address on the server has to name that address. The
+container's health check follows it by itself; the notify script does not -- set
+`KASM_NOTIFY_URL` for it, the agent logs the URL when it starts.
+
 ### Dependency updates
 
 - Locked dependencies refreshed to the newest versions their ranges allow
