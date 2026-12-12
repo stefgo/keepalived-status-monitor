@@ -22,3 +22,4 @@ nothing changes. See [Status](https://stefgo.github.io/keepalived-status-monitor
 ### Dependency updates
 
 - Locked dependencies refreshed to the newest versions their ranges allow
+- `node` image 22 → 26
