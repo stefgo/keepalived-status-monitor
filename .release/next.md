@@ -23,3 +23,4 @@ nothing changes. See [Status](https://stefgo.github.io/keepalived-status-monitor
 
 - Locked dependencies refreshed to the newest versions their ranges allow
 - `node` image 22 → 26
+- `@stefgo/react-ui-components` 4.12.0 → 4.12.1
