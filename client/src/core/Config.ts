@@ -41,8 +41,8 @@ function pickLogLevel(value: unknown, source: string): string | undefined {
  * The raw file with the environment laid over it, ready for the schema.
  *
  * Two kinds of value are settled here rather than in the schema. The environment wins over
- * the file for the port and the keepalived triggers, so a container can move a port or
- * switch a trigger on without a mounted config file. And the two tolerated settings --
+ * the file for the port, the address and the keepalived triggers, so a container can move
+ * them or switch a trigger on without a mounted config file. And the two tolerated settings --
  * `logLevel` and `allowSelfSignedCertificates` -- lose a wrong value with a warning here,
  * so the schema behind this can stay strict about everything it does see.
  */
@@ -56,6 +56,12 @@ function prepare(raw: unknown): Record<string, unknown> {
     if (port) out.listenPort = port;
     // An empty `listenPort:` is a key the operator left blank, not a port of zero.
     if (out.listenPort === null || out.listenPort === "") delete out.listenPort;
+
+    // The address follows the port: the environment wins, and a blank value is no address.
+    const host = process.env.KASM_CLIENT_HOST?.trim();
+    if (host) out.listenHost = host;
+    if (typeof out.listenHost === "string") out.listenHost = out.listenHost.trim();
+    if (out.listenHost === null || out.listenHost === "") delete out.listenHost;
 
     const keepalived: Record<string, unknown> =
         out.keepalived && typeof out.keepalived === "object"

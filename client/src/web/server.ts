@@ -30,9 +30,14 @@ import {
     AgentWebRegisterSchema,
     RegistrationRequestSchema,
     firstIssue,
-    isIpInCidr,
     isIpInNetworks,
 } from "@kasm/shared";
+import {
+    healthUrl,
+    isFromThisHost,
+    listenHostFor,
+    notifyUrlOverride,
+} from "./listenAddress.js";
 
 /** The identity the agent WebSocket route accepts in the query string. */
 type AgentQuery = { token?: string; clientId?: string };
@@ -107,16 +112,15 @@ export function getWebRoutes(): WebRoutes {
 
 /**
  * Whether a request comes from this machine -- or, in a container, from inside the
- * container's own network namespace, which is where Docker runs a HEALTHCHECK.
+ * container's own network namespace, which is where Docker runs a HEALTHCHECK. Over
+ * loopback, or, with `listenHost` naming another address, from that address to itself.
  *
  * The socket's peer rather than `request.ip`, although the two agree while this Fastify runs
  * without `trustProxy`: this check must never start trusting a forwarding header should that
- * change. `isIpInCidr` strips the IPv4-mapped prefix and reads every other IPv6 address as 0,
- * which lies outside 127.0.0.0/8 -- so `::1` is the one IPv6 address to name.
+ * change.
  */
-function isLoopback(request: FastifyRequest): boolean {
-    const ip = request.socket.remoteAddress ?? "";
-    return ip === "::1" || isIpInCidr(ip, "127.0.0.0/8");
+function isFromThisMachine(request: FastifyRequest): boolean {
+    return isFromThisHost(request.socket.remoteAddress, request.socket.localAddress);
 }
 
 /**
@@ -146,8 +150,8 @@ function clearHealthFile(): void {
     }
 }
 
-function writeHealthFile(port: number): void {
-    const url = `${config.tls ? "https" : "http"}://127.0.0.1:${port}/api/health`;
+function writeHealthFile(host: string, port: number): void {
+    const url = healthUrl(host, port, Boolean(config.tls));
     try {
         fs.writeFileSync(HEALTH_FILE, JSON.stringify({ url }));
     } catch (err) {
@@ -196,11 +200,9 @@ export async function startWebServer() {
         registerOutbound(fastify);
     }
 
-    // Without a page, the notify endpoint or the outbound routes nothing here is meant for
-    // another machine, and the health route only answers loopback anyway -- so the socket
-    // need not be reachable. The notify endpoint keeps 0.0.0.0: KASM_NOTIFY_URL may point
-    // the script at this agent from elsewhere.
-    const host = pages || routes.outbound || routes.notify ? "0.0.0.0" : "127.0.0.1";
+    // The notify endpoint counts as reachable: KASM_NOTIFY_URL may point the script at this
+    // agent from elsewhere.
+    const host = listenHostFor(pages || routes.outbound || routes.notify, config.listenHost);
     if (routes.health) {
         clearHealthFile();
     }
@@ -208,12 +210,23 @@ export async function startWebServer() {
         const port = config.listenPort;
         await fastify.listen({ port, host });
         if (routes.health) {
-            writeHealthFile(port);
+            writeHealthFile(host, port);
         }
         logger.info(
             { ...routes },
             `Client Web UI listening on ${host}:${port} (${config.tls ? "https" : "http"})`,
         );
+        // kasm-notify.sh calls 127.0.0.1 unless told otherwise, and keepalived runs it on the
+        // host, where it cannot read the health file -- so the operator has to be told.
+        const notifyUrl = routes.notify
+            ? notifyUrlOverride(host, port, Boolean(config.tls))
+            : undefined;
+        if (notifyUrl) {
+            logger.warn(
+                { url: notifyUrl },
+                `The notify script's default address does not reach this agent on ${host}: set KASM_NOTIFY_URL=${notifyUrl} for it`,
+            );
+        }
         // Logged after the "listening" line, where an operator is already looking. Only an
         // unregistered agent needs one: through the register page, or while the server has yet
         // to register it and no secret was given for that -- an agent that has one gets no
@@ -223,7 +236,16 @@ export async function startWebServer() {
             initSetupPin(port, { registerPage: routes.registerPage, outbound: routes.outbound });
         }
     } catch (err) {
-        logger.error({ err: err }, "Failed to start Client Web UI server");
+        // A listenHost this host does not hold -- often a virtual IP, which only the MASTER
+        // holds -- fails here on every node it has moved away from.
+        if ((err as NodeJS.ErrnoException).code === "EADDRNOTAVAIL") {
+            logger.error(
+                { err, host },
+                `Failed to start Client Web UI server: ${host} is not an address of this host. listenHost must not be a virtual IP, which moves with a failover`,
+            );
+        } else {
+            logger.error({ err: err }, "Failed to start Client Web UI server");
+        }
     }
 }
 
@@ -582,8 +604,8 @@ function registerStatusApi(fastify: FastifyInstance, routes: WebRoutes) {
 function registerHealth(fastify: FastifyInstance) {
     /**
      * Liveness for the container's HEALTHCHECK, and for nothing else: registered only in the
-     * container image, and answering only loopback, which is where Docker runs the check.
-     * Everyone else gets the 404 an absent route would give.
+     * container image, and answering only this machine, which is where Docker runs the
+     * check. Everyone else gets the 404 an absent route would give.
      *
      * The server connection is deliberately not consulted -- that question has its own
      * endpoint, `/api/status/connection`. An agent that cannot reach the server is still
@@ -592,7 +614,7 @@ function registerHealth(fastify: FastifyInstance) {
      * keepalived is something the agent reports, not a fault of the agent.
      */
     fastify.get("/api/health", async (request: FastifyRequest, reply: FastifyReply) => {
-        if (!isLoopback(request)) {
+        if (!isFromThisMachine(request)) {
             return reply.callNotFound();
         }
         return { status: "ok" };

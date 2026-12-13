@@ -91,6 +91,7 @@ identity with a `serverUrl` is `inbound` (the agent dials), an identity without 
 | `allowSelfSignedCertificates` | Accept a server certificate that does not validate, for registration and the WebSocket connection. Default `false`. A value that is not `true` or `false` is ignored with a warning. |
 | `allowedNetworks` | IPv4 addresses or CIDR networks the server may dial `/ws/register` and `/ws/agent` from. Empty (default) allows every address. |
 | `listenPort` | Port of the local web server (default `3011`). `KASM_CLIENT_PORT` wins over it. |
+| `listenHost` | The one IP address (IPv4 or IPv6) the local web server listens on (default: unset, every interface). Never a virtual IP. `KASM_CLIENT_HOST` wins over it. |
 | `enableStatusPage` | Serve `/status` (default `true`). |
 | `enableRegisterPage` | Serve `/register` and accept `POST /api/register` while the agent is unregistered (default `true`). Both close once it has an identity. |
 | `tls` | `cert` and `key` of a certificate the local web server presents, so the server can dial it as `wss://`. Unset (default): plain HTTP. See [Serving it over TLS](#serving-it-over-tls). |
@@ -130,7 +131,7 @@ What makes the capability mechanism one-directional is an assumption about who i
 
 ### 3. Local Web Server (`src/web/server.ts`)
 
-A local Fastify HTTP server, used for initial setup and status monitoring. It listens on `listenPort` from `config.yaml` (default **3011**), which `KASM_CLIENT_PORT` overrides. The port matters beyond the web UI: in outbound mode the server dials `/ws/register` and `/ws/agent` on it, so a moved port has to be reflected in the client's target address on the server side.
+A local Fastify HTTP server, used for initial setup and status monitoring. It listens on `listenPort` from `config.yaml` (default **3011**), which `KASM_CLIENT_PORT` overrides, on every interface unless `listenHost` (or `KASM_CLIENT_HOST`) names one IP address. That address must not be a virtual IP: it is held by the MASTER alone, and a node without it fails to listen (`EADDRNOTAVAIL`, which the log names as such). The port matters beyond the web UI: in outbound mode the server dials `/ws/register` and `/ws/agent` on it, so a moved port has to be reflected in the client's target address on the server side.
 
 #### Serving it over TLS
 
@@ -161,7 +162,7 @@ Settled at startup from `config.yaml` (`getWebRoutes()`):
 | `/`, `/api/status/server`, `/api/status/auth`, the static files | either page is enabled |
 | `/ws/register`, `/ws/agent` | outbound mode: no `serverUrl` |
 | `/api/keepalived/notify` | `keepalived.notifyToken` is set |
-| `/api/health` | the agent runs in its container image (`KASM_CONTAINER=true`); answers loopback only |
+| `/api/health` | the agent runs in its container image (`KASM_CONTAINER=true`); answers this machine only |
 
 A `serverUrl` means inbound mode, which needs no route here — the agent dials the server.
 Without one, an unregistered agent waits on `/ws/register` for the server to register it
@@ -178,7 +179,7 @@ then shows how to start over instead of a link to the register page.
 
 The static handler leaves out the HTML file of a disabled or closed page, so `/status.html` is not a
 way around `enableStatusPage: false`. With no page, the notify endpoint and no outbound mode, the server
-binds `127.0.0.1` for the health route alone; outside the container it then does not start
+binds `127.0.0.1` for the health route alone, whatever `listenHost` says; outside the container it then does not start
 at all, and says so in the log.
 
 **Pages:**
@@ -198,7 +199,7 @@ at all, and says so in the log.
 | `/api/status/connection`     | GET    | Returns `{connected: boolean}` (live WebSocket state).               |
 | `/api/status/keepalived`     | GET    | The last reading in summary: `{collected, running, version, error, instances, master, collectedAt}`, plus `triggers: {poll, fifo, endpoint}` — the poll interval, `off`/`open`/`missing` for the FIFO, and whether the notify endpoint exists. No instance details — the page has no login. |
 | `/api/keepalived/notify`     | POST   | Triggers a reading; called by a keepalived notify script. Exists only with `keepalived.notifyToken` set and requires `Authorization: Bearer <notifyToken>` (`401` otherwise). The body — at most 1 KB, plain text or JSON — is logged at debug level and not otherwise read. Answers `202` before the reading is taken. Not covered by `allowedNetworks`: the caller is keepalived on the same host, not the server. |
-| `/api/health`                | GET    | Liveness for the image's `HEALTHCHECK`: `{status: "ok"}` while the agent process answers. Independent of the server connection. Served only in the container image and only to loopback; `404` for everyone else. |
+| `/api/health`                | GET    | Liveness for the image's `HEALTHCHECK`: `{status: "ok"}` while the agent process answers. Independent of the server connection. Served only in the container image and only to this machine — loopback, or with `listenHost` the bound address to itself; `404` for everyone else. |
 | `/api/connect`               | POST   | Attempts to establish a WebSocket connection to the configured server. While a handshake is under way, further calls wait for that one instead of starting over, so calling it in a loop cannot keep a disconnected agent offline. |
 | `/api/register`              | POST   | Performs registration: checks the setup PIN, then calls `POST {serverUrl}/api/v1/register`. Body `{url, token, pin}`; `400` names the invalid field (`url` must be http or https), `403` on a wrong PIN. Every error carries `stage` — `input` (form or PIN, nothing was sent), `server` (`502`, nothing answered at the URL) or `register` (a server answered and refused) — which the register page uses in place of a separate reachability check. Only available while `enableRegisterPage` is not `false`, and `404` once the agent is registered. |
 
@@ -368,7 +369,7 @@ version is ignored with a warning.
 ### Setup PIN (`src/core/SetupPin.ts`)
 
 `POST /api/register` and `/ws/register` decide which server the agent obeys from then on —
-and with it, who receives what it reports about the host. Both listen on every interface, so
+and with it, who receives what it reports about the host. Both listen on every interface unless `listenHost` names one, so
 they are guarded by a PIN that is printed to the agent's log once the web server listens:
 
 ```

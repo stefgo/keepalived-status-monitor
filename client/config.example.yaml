@@ -82,6 +82,16 @@ allowedNetworks: []
 # other than where you put it is the harder fault to find.
 listenPort: 3011
 
+# The one IP address (IPv4 or IPv6) the web server listens on, for a host with several
+# interfaces where the agent should be reachable on one only. Unset (the default) means
+# every interface. A host name is not accepted. Never a virtual IP: only the MASTER holds
+# it, and the agent's web server would not start on any other node. In outbound mode the
+# client's target address on the server must name this address. The container's health
+# check follows it; the notify script does not -- set KASM_NOTIFY_URL for it to
+# http://<this address>:<listenPort>/api/keepalived/notify (the agent logs the URL).
+# Override with the KASM_CLIENT_HOST environment variable, which wins over this file.
+# listenHost: 192.168.1.5
+
 # Serve this agent's web server over TLS instead of plain HTTP (default: off).
 # Only then can the server dial it as wss://host:port, which is what keeps the auth token in
 # the /ws/agent query string off the wire in the clear. Without this block nothing changes.

@@ -166,6 +166,17 @@ export const AgentConfigSchema = z.looseObject({
         .max(65535)
         .default(DEFAULT_AGENT_PORT),
     /**
+     * The one address the local web server listens on, laid over by `KASM_CLIENT_HOST`.
+     * Absent means what the agent did before the setting existed: every interface while it
+     * serves a page, the notify endpoint or the outbound routes, loopback while it serves
+     * only the health check. An IP address, v4 or v6, and no host name: a name can resolve to
+     * several addresses and to another one tomorrow. A value that is not one is refused, for
+     * the reason given at `listenPort`. Never a virtual IP: it is held by one node at a time.
+     */
+    listenHost: z
+        .union([z.ipv4(), z.ipv6()], { error: "Must be an IPv4 or IPv6 address" })
+        .optional(),
+    /**
      * Accept a server certificate that does not validate, for registration and for the
      * WebSocket alike. Off by default: that WebSocket carries the auth token, and a
      * certificate nobody checks is one anybody in between can present.
