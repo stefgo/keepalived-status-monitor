@@ -25,3 +25,4 @@ nothing changes. See [Status](https://stefgo.github.io/keepalived-status-monitor
 - `node` image 22 → 26
 - `@stefgo/react-ui-components` 4.12.0 → 4.12.1
 - `@fastify/static` 10.1.12 → 11.0.0
+- `dotenv` 17.4.2 → 18.0.10
