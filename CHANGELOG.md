@@ -1,3 +1,50 @@
+## [1.3.0](https://github.com/stefgo/keepalived-status-monitor/compare/v1.2.0...v1.3.0) (2026-12-13)
+
+### Read the status from elsewhere
+
+`GET /api/v1/status` answers with what the dashboard shows -- the verdict (`healthy`,
+`degraded`, `critical`, `unknown`) and every line of **Needs attention** with the dashboard's
+text -- for Home Assistant, a monitoring system or a script. Every finding now has a stable id and a type as well. Besides a session it
+takes a status token that opens this route and nothing else: set `statusToken` in
+`config.yaml` or `KASM_STATUS_TOKEN` (`_FILE`), at least 32 characters. Without one
+nothing changes. See [Status](https://stefgo.github.io/keepalived-status-monitor/api/#status).
+
+### Bind the agent to one address
+
+An agent on a node with several interfaces can now listen on one of them only: set
+`listenHost` in its `config.yaml`, or `KASM_CLIENT_HOST`, to an IPv4 or IPv6 address. The
+variable wins over the file, as `KASM_CLIENT_PORT` does for the port. Without it the agent
+listens on every interface, as before. Use an address of the node itself, never a virtual IP:
+only the MASTER holds that one, and the agent's web server would not start on the other nodes.
+In outbound mode the client's target address on the server has to name that address. The
+container's health check follows it by itself; the notify script does not -- set
+`KASM_NOTIFY_URL` for it, the agent logs the URL when it starts.
+
+### Dependency updates
+
+- Locked dependencies refreshed to the newest versions their ranges allow
+- `node` image 22 → 26
+- `@stefgo/react-ui-components` 4.12.0 → 4.12.1
+- `@fastify/static` 10.1.12 → 11.0.0
+- `dotenv` 17.4.2 → 18.0.10
+
+### Features
+
+* **client:** Listen on one configured address ([af72e14](https://github.com/stefgo/keepalived-status-monitor/commit/af72e14b0d0a997e50860b19515ee034d419e1f8))
+* **server:** Report the dashboard's status and findings at /api/v1/status ([e6f368a](https://github.com/stefgo/keepalived-status-monitor/commit/e6f368a704644d48bbf60a2df446164c0c6cccda))
+
+### Bug Fixes
+
+* **deps:** lock file maintenance ([#2](https://github.com/stefgo/keepalived-status-monitor/issues/2)) ([78da487](https://github.com/stefgo/keepalived-status-monitor/commit/78da48748170be6791e2072cefcf6475158e14e9))
+* **deps:** update dependency @fastify/static to v11 ([#9](https://github.com/stefgo/keepalived-status-monitor/issues/9)) ([fa578da](https://github.com/stefgo/keepalived-status-monitor/commit/fa578dab9da6eb8a2ebcdfe4b022b255d759dc71))
+* **deps:** update dependency @stefgo/react-ui-components to v4.12.1 ([#3](https://github.com/stefgo/keepalived-status-monitor/issues/3)) ([38ef7f3](https://github.com/stefgo/keepalived-status-monitor/commit/38ef7f37c419ee94b03ea6c78466b61124d56499))
+* **deps:** update dependency dotenv to v18 ([#10](https://github.com/stefgo/keepalived-status-monitor/issues/10)) ([065249c](https://github.com/stefgo/keepalived-status-monitor/commit/065249c911d9a2d5328c96e9ae5b626751326ed4))
+* **deps:** update node.js to v26 ([#11](https://github.com/stefgo/keepalived-status-monitor/issues/11)) ([6ee3f52](https://github.com/stefgo/keepalived-status-monitor/commit/6ee3f52ca80c2b498f8a8ac44f5358549582ec7e))
+
+### Dependencies
+
+* **deps:** bump minimatch from 11.0.9 to 11.0.13 ([#13](https://github.com/stefgo/keepalived-status-monitor/issues/13)) ([6b9f5d2](https://github.com/stefgo/keepalived-status-monitor/commit/6b9f5d220bc014e06bc71b9d18bc14730f8023c4))
+
 ## [1.2.0](https://github.com/stefgo/keepalived-status-monitor/compare/v1.1.0...v1.2.0) (2026-10-26)
 
 ### A new client is there before its agent
