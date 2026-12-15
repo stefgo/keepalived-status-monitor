@@ -1,3 +1,22 @@
+## [1.3.1](https://github.com/stefgo/keepalived-status-monitor/compare/v1.3.0...v1.3.1) (2026-12-15)
+
+### Dialogs answer to Return
+
+- **Confirmations can be answered from the keyboard.** Return confirms a question where
+  nothing is lost, such as registering a new agent. Where something is deleted — a client,
+  a user, a webhook, the activity log — focus starts on Cancel, so Return cancels and going
+  ahead takes Tab first. Before, every dialog put the focus on its × button, and Return
+  closed it.
+- **Forms in a dialog start in their first field**, ready to type, instead of on the ×.
+
+### Dependency updates
+
+- `@stefgo/react-ui-components` 4.12.1 → 4.13.0
+
+### Bug Fixes
+
+* **deps:** update dependency @stefgo/react-ui-components to v4.13.0 ([bf0d8dd](https://github.com/stefgo/keepalived-status-monitor/commit/bf0d8dd4e1fdbeda7ecaeb85b9710aecde7189bf))
+
 ## [1.3.0](https://github.com/stefgo/keepalived-status-monitor/compare/v1.2.0...v1.3.0) (2026-12-13)
 
 ### Read the status from elsewhere
