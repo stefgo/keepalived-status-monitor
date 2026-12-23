@@ -19,6 +19,16 @@ the wrong place was enough to switch off a restriction such as `allowed_networks
 **Before the upgrade**, look for keys that are there twice, tabs used as indentation and quotes
 that are never closed: such a file kept working so far and does not any more.
 
+### Outbound clients reconnect the way they should
+
+- Changing the address of a connected outbound client no longer starts an endless loop, in which
+  the server opened a new connection every five seconds until it was restarted.
+- An agent that closes the connection before it is accepted -- because it only lets in other
+  networks, say -- is tried again. Until now the host stayed offline until somebody pressed
+  Reconnect.
+- An agent that keeps refusing is tried less and less often, up to once a minute, instead of
+  every five seconds.
+
 ### Dependency updates
 
 - `semver` 7.5.4 → 7.8.6

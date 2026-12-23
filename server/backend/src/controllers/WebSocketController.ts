@@ -98,12 +98,10 @@ export class WebSocketController {
      *
      * @param clientId - The client's UUID (already known from DB)
      * @param socket   - The already-open WebSocket socket
-     * @param onClose  - Called when the connection closes (e.g. to schedule reconnect)
      */
     static handleOutboundAgentConnection(
         clientId: string,
         socket: WebSocket,
-        onClose: () => void,
         onAuthResult?: (success: boolean) => void,
         onPersist?: (version: string | null) => void,
     ): void {
@@ -137,7 +135,6 @@ export class WebSocketController {
                 notifyAuthResult(true);
             },
             onAuthFailed: () => notifyAuthResult(false),
-            onClose,
         });
 
         socket.on("error", (err) => {
