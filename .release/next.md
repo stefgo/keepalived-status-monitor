@@ -29,6 +29,18 @@ that are never closed: such a file kept working so far and does not any more.
 - An agent that keeps refusing is tried less and less often, up to once a minute, instead of
   every five seconds.
 
+### Outages that were never reported
+
+- **No master left.** Once a former master's agent was offline, the server no longer reported
+  that a cluster had lost its master -- even after another host had taken over and failed as
+  well. It does now. While the host that is away may still be serving, the connected hosts in
+  FAULT are reported instead.
+- **A lasting split brain** is reported although another host of the cluster keeps going in and
+  out of FAULT. Until now every such change started the wait anew.
+- **After a restart of the server** a cluster whose hosts do not come back, after a power cut
+  for example, is reported as unreachable. Until now nothing was reported until some agent
+  connected.
+
 ### Dependency updates
 
 - `semver` 7.5.4 → 7.8.6

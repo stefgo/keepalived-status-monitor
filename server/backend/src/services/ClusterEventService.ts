@@ -47,20 +47,23 @@ import { PendingFollowUps, READING_REQUEST_MARGIN_MS, requestReadings } from "./
  * that change are then made at once, from the difference between the old state and the new
  * one, all with the same `cluster` -- a state every live host confirmed after VRRP settled,
  * not a leftover MASTER of the host that just handed over. A state that goes away while
- * pending is never reported, and a member that stops being live owes nothing.
+ * pending is never reported; findings that come and go beside a change that lasts do not hold it
+ * up. A member that stops being live owes nothing.
  *
  * `unreachable` has no agent to confirm it with. It counts once it has lasted
  * `UNREACHABLE_CONFIRM_MS`; a follow-up looks again then, since no reading would.
  *
  * Nothing is said -- and the confirmed part is kept -- about the roles while no member is
- * live, nor about either part while no live member is MASTER but an offline one last reported
- * MASTER: that host may well go on serving. A cluster seen for the first time takes its roles
+ * live, nor about either part while no live member is MASTER but an offline one may still be
+ * (`unseenMasters`): that host may well go on serving. Only where no connected host could take
+ * over any more are the findings about them reported. A cluster seen for the first time takes its roles
  * as they are, without an event; its health starts from `ok`, so one that is already unhealthy
  * opens an incident. A cluster that disappears with an incident open closes it
  * (`resolution: "removed"`).
  *
  * **Start-up.** Right after the server starts, the agents have not reconnected yet. Nothing is
- * evaluated until every client with a reading is back, or `STARTUP_GRACE_MS` has passed.
+ * evaluated until every client with a reading is back, or `STARTUP_GRACE_MS` has passed -- and
+ * then once in any case, since a cluster whose hosts stay away triggers nothing itself.
  *
  * What was confirmed is stored (`vrrp_cluster`), so a restart reports neither every cluster
  * anew nor misses a change that happened in between.
@@ -73,15 +76,33 @@ const UNREACHABLE_CONFIRM_MS = 60_000;
 
 const noPending = { pendingState: null, pendingSince: null, pendingWaiting: [] as string[] };
 
-function sameState(a: ObservedClusterState | null, b: ObservedClusterState): boolean {
+/** Whether two states agree on who holds the cluster and how it is doing, findings aside. */
+function sameCore(a: ObservedClusterState, b: ObservedClusterState): boolean {
     return (
-        a !== null &&
         a.condition === b.condition &&
         a.masterClientId === b.masterClientId &&
         a.masterInstance === b.masterInstance &&
-        a.health === b.health &&
-        a.reasonsKey === b.reasonsKey
+        a.health === b.health
     );
+}
+
+function sameState(a: ObservedClusterState, b: ObservedClusterState): boolean {
+    return sameCore(a, b) && a.reasonsKey === b.reasonsKey;
+}
+
+/**
+ * Whether `observed` is still the change that is pending. A change of role, master or health
+ * goes on as long as these stay: a split brain that lasts must not start over each time a
+ * third host goes in and out of FAULT, or it would never be reported. Where the findings are
+ * all that changed, they are the change, and another set is another one.
+ */
+function stillPending(
+    pending: ObservedClusterState | null,
+    observed: ObservedClusterState,
+    confirmed: ObservedClusterState,
+): boolean {
+    if (!pending) return false;
+    return sameCore(observed, confirmed) ? sameState(pending, observed) : sameCore(pending, observed);
 }
 
 function confirmedState(row: VrrpClusterRow): ObservedClusterState {
@@ -104,11 +125,17 @@ export class ClusterEventService {
     private static startedAt = Date.now();
     private static ready = false;
     private static followUps = new PendingFollowUps();
+    private static graceTimer: NodeJS.Timeout | null = null;
 
     /** Wires the evaluation to the two things that change a cluster. */
     static start(): void {
         this.startedAt = Date.now();
         this.ready = false;
+        // Nothing else would look when no agent comes back: after a power cut that took the
+        // hosts along there is neither a reading nor a connection to start an evaluation.
+        if (this.graceTimer) clearTimeout(this.graceTimer);
+        this.graceTimer = setTimeout(() => this.evaluate({ recheck: true }), STARTUP_GRACE_MS);
+        this.graceTimer.unref();
         KeepalivedStateService.onReadingStored((clientId) => this.evaluate({ reading: clientId }));
         ProxyService.onConnectionChange((clientId) => this.evaluate({ connection: clientId }));
     }
@@ -141,14 +168,16 @@ export class ClusterEventService {
 
         for (const cluster of clusters) {
             const existing = stored.get(cluster.key);
-            const { condition, live, masters, unseenMasters } = clusterCondition(cluster);
+            // In a split brain every master was confirmed as one, so none rules the others out.
+            const confirmedMaster = existing?.condition === "single" ? existing.masterClientId : null;
+            const { condition, live, masters, unseenMasters } = clusterCondition(cluster, confirmedMaster);
 
             // Who holds the cluster, where anything can be said about it.
             const role: { condition: ConfirmedCondition; master: VrrpClusterMember | null } | null =
                 condition === "unknown" || (condition === "no-master" && unseenMasters.length > 0)
                     ? null
                     : { condition, master: condition === "single" ? masters[0] : null };
-            const incident = clusterIncidentState(cluster, nameOf);
+            const incident = clusterIncidentState(cluster, nameOf, confirmedMaster);
 
             let row: VrrpClusterRow = existing ?? {
                 clusterKey: cluster.key,
@@ -185,7 +214,7 @@ export class ClusterEventService {
             }
 
             const liveKeys = live.map(memberKey);
-            if (!sameState(row.pendingState, observed) || !row.pendingSince) {
+            if (!row.pendingSince || !stillPending(row.pendingState, observed, confirmedState(row))) {
                 // First seen, or changed again while pending. The reading that showed it does
                 // not count as its confirmation.
                 const since = new Date().toISOString();

@@ -337,6 +337,32 @@ describe("clusterIncidentState", () => {
         expect(state(member("a", "MASTER", { online: false }), member("b", "BACKUP"))).toBeNull();
     });
 
+    describe("with the MASTER confirmed", () => {
+        const confirmed = (master: string, ...members: VrrpClusterMember[]) =>
+            clusterIncidentState(cluster(...members), nameOf, master);
+        const gone = member("a", "MASTER", { online: false });
+
+        it("reports a missing MASTER once another host than the one away was confirmed", () => {
+            const result = confirmed("b", gone, member("b", "FAULT"), member("c", "FAULT"));
+            expect(result?.health).toBe("no-master");
+            expect(result?.reasons.map((reason) => reason.type)).toEqual(["no-master", "fault", "fault"]);
+        });
+
+        it("reports the connected hosts, and no missing MASTER, while the one away may be serving", () => {
+            const result = confirmed("a", gone, member("b", "FAULT"));
+            expect(result).toEqual({
+                health: "degraded",
+                reasons: [{ type: "fault", host: "lb-b", text: "lb-b in FAULT" }],
+            });
+        });
+
+        it("says nothing while a connected BACKUP hears a MASTER nobody sees", () => {
+            // c would have taken over if nobody was serving: a has it back, unseen.
+            expect(confirmed("a", gone, member("b", "BACKUP"))).toBeNull();
+            expect(confirmed("b", gone, member("b", "BACKUP"))).toBeNull();
+        });
+    });
+
     it("names the masters of a split brain", () => {
         expect(state(member("a", "MASTER"), member("b", "MASTER"))).toEqual({
             health: "split-brain",

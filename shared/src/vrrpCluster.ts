@@ -95,23 +95,35 @@ function healthOf(members: VrrpClusterMember[]): VrrpClusterHealth {
  * Who holds a cluster, counted like `healthOf`: over live members only. `single` has exactly
  * one MASTER, `unknown` has no live member. Unlike the health it ignores the addresses, since
  * it says who serves them rather than whether they agree.
+ *
+ * `confirmedMaster` is the client that was last confirmed as the one MASTER, null where there
+ * is none. It decides which host without an agent may still be serving, see `unseenMasters`.
  */
 export type VrrpClusterCondition = "single" | "split-brain" | "no-master" | "unknown";
 
-export function clusterCondition(cluster: VrrpCluster): {
+export function clusterCondition(
+    cluster: VrrpCluster,
+    confirmedMaster: string | null = null,
+): {
     condition: VrrpClusterCondition;
     live: VrrpClusterMember[];
     masters: VrrpClusterMember[];
     /**
-     * Members whose agent is offline and whose last report was MASTER. Nobody can tell
-     * whether they still are: keepalived goes on serving while its agent is away.
+     * Members whose agent is offline and whose last report was MASTER, as long as they may
+     * still be: keepalived goes on serving while its agent is away. Once another host was
+     * confirmed as the MASTER that report is out of date, and counts only while a live member
+     * is BACKUP -- a BACKUP that hears no MASTER becomes one, so it is hearing somebody.
      */
     unseenMasters: VrrpClusterMember[];
 } {
     const live = cluster.members.filter((member) => member.online && member.reporting);
     const masters = live.filter((member) => member.instance.state === "MASTER");
+    const hearsMaster = live.some((member) => member.instance.state === "BACKUP");
     const unseenMasters = cluster.members.filter(
-        (member) => !member.online && member.instance.state === "MASTER",
+        (member) =>
+            !member.online &&
+            member.instance.state === "MASTER" &&
+            (hearsMaster || confirmedMaster === null || member.clientId === confirmedMaster),
     );
     const condition: VrrpClusterCondition =
         live.length === 0
@@ -139,17 +151,20 @@ export interface VrrpIncidentState {
  * is neither a finding nor evidence -- not its roles, not its addresses. Only when no agent
  * of the cluster is connected is the cluster itself out of sight, which is `unreachable`.
  *
- * - No live MASTER while an offline member last reported MASTER is `null`: that host may well
- *   go on serving, and there is no telling -- the same rule `vrrp.master_lost` follows.
+ * - No live MASTER while an offline one may still be serving (`unseenMasters`) is never
+ *   `no-master`: there is no telling, the same rule `vrrp.master_lost` follows. With a live
+ *   BACKUP it is `null`. Without one nobody would take over any more, and the findings about
+ *   the connected hosts are reported as they are, as `degraded` or `vip-mismatch`.
  * - A cluster of one host is `degraded` by what it is configured as, counted over **every**
  *   member: a two-host cluster with one agent offline is not a single-host cluster.
  * - Addresses are compared among the online members only.
  *
- * `nameOf` names a member's host.
+ * `nameOf` names a member's host; `confirmedMaster` is explained at `clusterCondition`.
  */
 export function clusterIncidentState(
     cluster: VrrpCluster,
     nameOf: (clientId: string) => string,
+    confirmedMaster: string | null = null,
 ): VrrpIncidentState | null {
     const online = cluster.members.filter((member) => member.online);
     if (online.length === 0) {
@@ -160,14 +175,15 @@ export function clusterIncidentState(
         };
     }
 
-    const { live, masters, unseenMasters } = clusterCondition(cluster);
-    if (masters.length === 0 && unseenMasters.length > 0) return null;
+    const { live, masters, unseenMasters } = clusterCondition(cluster, confirmedMaster);
+    const unclear = masters.length === 0 && unseenMasters.length > 0;
+    if (unclear && live.some((member) => member.instance.state === "BACKUP")) return null;
 
     const reasons: VrrpIncidentReason[] = [];
     if (masters.length > 1) {
         const hosts = masters.map((member) => nameOf(member.clientId));
         reasons.push({ type: "split-brain", hosts, text: `split brain: ${hosts.join(", ")} are MASTER` });
-    } else if (masters.length === 0) {
+    } else if (masters.length === 0 && !unclear) {
         reasons.push({ type: "no-master", text: "no host is MASTER" });
     }
 
@@ -200,11 +216,13 @@ export function clusterIncidentState(
         reasons.push({ type: "vip-mismatch", host, missing, text: `${host} lacks ${missing.join(", ")}` });
     }
 
+    if (unclear && reasons.length === 0) return null;
+
     // A running outage outranks a misconfiguration, as in `healthOf`.
     const health: VrrpIncidentHealth =
         masters.length > 1
             ? "split-brain"
-            : masters.length === 0
+            : masters.length === 0 && !unclear
               ? "no-master"
               : mismatched.length > 0
                 ? "vip-mismatch"

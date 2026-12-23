@@ -914,11 +914,16 @@ showing an offline member as `degraded`.
 | :---------------------------------------------------- | :-------------- |
 | No agent of the cluster connected | `unreachable` |
 | More than one live MASTER | `split-brain` |
-| No live MASTER, while an offline member last reported MASTER | *no statement* — nothing changes |
+| No live MASTER, while one whose agent is offline may still be serving and a live member is BACKUP | *no statement* — nothing changes |
+| The same without a live BACKUP: nobody connected could take over | the findings below, never `no-master` |
 | No live MASTER | `no-master` |
 | The members disagree about the addresses | `vip-mismatch` |
 | keepalived not reporting on a host, a member in FAULT, or a cluster of one host (counted over every member) | `degraded` |
 | none of these | `ok` |
+
+An offline member that last reported MASTER may still be serving as long as no other host was
+confirmed as the master since. After that its last report is out of date and counts only while a
+live member is BACKUP — one that hears no master becomes one itself, so it is hearing somebody.
 
 **One confirmation for both.** What a cluster is seen as — who holds it and how it is doing —
 is compared with what was last confirmed. A difference is pending first, and counts once
@@ -926,7 +931,9 @@ is compared with what was last confirmed. A difference is pending first, and cou
 (3 × `advert_int` + 1 s) since it was first seen. The events of that change are made at that
 moment, all of them at once, roles first, and all carry the same `cluster`: a state each live
 host has confirmed after VRRP settled — no leftover MASTER of the host that just handed over.
-A change that goes away before that is not reported, so the split brain of a moment during a
+Findings that change while the role, the master and the health stay do not start the wait anew: a
+split brain is reported although a third host goes in and out of FAULT, with the findings as they
+are at that moment. A change that goes away before that is not reported, so the split brain of a moment during a
 failover never is. A member that stops being live owes no reading.
 
 When the interval is over, the server asks the members that still owe a reading for one
@@ -945,7 +952,7 @@ after 5–8 s). A cluster whose agents come back within that time reports nothin
 open incident stays open. A cluster seen for the first time takes its roles as they are,
 without an event, and starts its health from `ok`, so one that is already unhealthy opens an
 incident. Right after the server starts, nothing is evaluated until every client with a
-reading has reconnected, or 60 s have passed, so a cluster whose agents are merely not back
+reading has reconnected, or 60 s have passed — and then once in any case — so a cluster whose agents are merely not back
 yet does not read as unreachable.
 
 `clientId` and `subject.instanceName` name, for a role event, the new master (the first master
