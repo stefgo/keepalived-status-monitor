@@ -8,6 +8,7 @@ import {
     AppConfigSchema,
     AppSettingsSchema,
     DEFAULT_SERVER_PORT,
+    configSyntaxIssue,
     firstIssue,
     OidcConfigSchema,
     SecurityConfigSchema,
@@ -45,13 +46,27 @@ let secretKeyUnsaved = false;
  */
 function loadConfig() {
     if (fs.existsSync(CONFIG_PATH)) {
+        let fileContent = "";
         try {
-            const fileContent = fs.readFileSync(CONFIG_PATH, "utf-8");
-            configDoc = YAML.parseDocument(fileContent);
-            const loaded = configDoc.toJS();
-            config = loaded && typeof loaded === "object" ? loaded : {};
+            fileContent = fs.readFileSync(CONFIG_PATH, "utf-8");
         } catch (e) {
             logger.error({ err: e }, "Failed to load config.yaml");
+        }
+        // A syntax error does not throw: the parser hands out what it could still read, and a
+        // restriction that got lost that way would be off without a word.
+        configDoc = YAML.parseDocument(fileContent);
+        let issue = configSyntaxIssue(configDoc.errors);
+        if (!issue) {
+            try {
+                const loaded = configDoc.toJS();
+                config = loaded && typeof loaded === "object" ? loaded : {};
+            } catch {
+                issue = "an alias (*name) refers to nothing; a value that starts with * needs quotes";
+            }
+        }
+        if (issue) {
+            logger.fatal({ path: CONFIG_PATH }, `Invalid config.yaml -- ${issue}`);
+            process.exit(1);
         }
     }
 

@@ -7,6 +7,19 @@ upgrading. **Newest first.** The general procedure is in
 
 Everything below came after release 1.0.0 and is in the `main` and `dev` images.
 
+## A config.yaml with a syntax error stops the start
+
+A `config.yaml` with a syntax error -- a key that is there twice, a tab used as indentation, a
+quote that is never closed -- used to be read as far as possible, and the rest was lost
+without a word. Server and agent now end the start and log the line:
+
+```
+Invalid config.yaml -- line 12, column 1: this key is there twice
+```
+
+- **Check the file before upgrading**; one that worked in spite of such an error does not any
+  more. Correct the line and start again. Nothing in the file is changed.
+
 ## Registration tokens belong to their client
 
 Adding an inbound client creates the client at once; it waits for its agent, and the

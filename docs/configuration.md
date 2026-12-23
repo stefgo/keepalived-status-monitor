@@ -23,7 +23,8 @@ The server checks the file on every start. A value of the wrong type or format â
 Invalid config.yaml -- security.hsts: Invalid input: expected boolean, received string
 ```
 
-Fix the value and start again. Unknown keys are kept and do not cause an error; the server
+Fix the value and start again. A syntax error, such as a key that is there twice or a tab used
+as indentation, stops the start in the same way and names the line. Unknown keys are kept and do not cause an error; the server
 logs a warning for each one at startup (`Unknown key in config.yaml -- ignored`), so a
 misspelled key does not leave its default in force unnoticed.
 
