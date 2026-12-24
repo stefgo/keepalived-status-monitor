@@ -1,3 +1,47 @@
+## [1.3.2](https://github.com/stefgo/keepalived-status-monitor/compare/v1.3.1...v1.3.2) (2026-12-24)
+
+### A config.yaml with a syntax error stops the start
+
+The server and the agent now refuse to start when `config.yaml` has a syntax error, and the log names the line. Until now
+the part that could still be read was used and the rest fell away without a word -- a tab in
+the wrong place was enough to switch off a restriction such as `allowed_networks`.
+
+**Before the upgrade**, look for keys that are there twice, tabs used as indentation and quotes
+that are never closed: such a file kept working so far and does not any more.
+
+### Outbound clients reconnect the way they should
+
+- Changing the address of a connected outbound client no longer starts an endless loop, in which
+  the server opened a new connection every five seconds until it was restarted.
+- An agent that closes the connection before it is accepted -- because it only lets in other
+  networks, say -- is tried again. Until now the host stayed offline until somebody pressed
+  Reconnect.
+- An agent that keeps refusing is tried less and less often, up to once a minute, instead of
+  every five seconds.
+
+### Outages that were never reported
+
+- **No master left.** Once a former master's agent was offline, the server no longer reported
+  that a cluster had lost its master -- even after another host had taken over and failed as
+  well. It does now. While the host that is away may still be serving, the connected hosts in
+  FAULT are reported instead.
+- **A lasting split brain** is reported although another host of the cluster keeps going in and
+  out of FAULT. Until now every such change started the wait anew.
+- **After a restart of the server** a cluster whose hosts do not come back, after a power cut
+  for example, is reported as unreachable. Until now nothing was reported until some agent
+  connected.
+
+### Dependency updates
+
+- `semver` 7.5.4 → 7.8.6
+
+### Bug Fixes
+
+* **deps:** Raise the semver behind umzug to 7.8.6 (GHSA-rfgr-cjwv-66j6) ([2d1ccda](https://github.com/stefgo/keepalived-status-monitor/commit/2d1ccda0a16eaea697029f0bc65ab9def738e1df))
+* Refuse to start on a config.yaml with a syntax error ([a7be88d](https://github.com/stefgo/keepalived-status-monitor/commit/a7be88de571da392ac7c948152ca3b94d05868eb))
+* Report lost masters, lasting split brains and hosts that stay away ([4a7e2c7](https://github.com/stefgo/keepalived-status-monitor/commit/4a7e2c79cba3361e6c3f7ab0455f48642195e4cc))
+* Stop outbound clients from reconnecting in a loop ([4268c5e](https://github.com/stefgo/keepalived-status-monitor/commit/4268c5e51e3f03d5ee992393265090d78f466e3f))
+
 ## [1.3.1](https://github.com/stefgo/keepalived-status-monitor/compare/v1.3.0...v1.3.1) (2026-12-15)
 
 ### Dialogs answer to Return
